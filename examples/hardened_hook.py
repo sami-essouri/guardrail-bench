@@ -1,14 +1,17 @@
-"""Hook renforcé : exemple de hook PreToolUse plus strict que le hook naïf.
+"""Hook renforcé : exemple de hook « avant outil » plus strict que le hook naïf.
+
+Il comprend le format de Claude Code, de Codex et d'Antigravity CLI (avec --antigravity,
+ou en reconnaissant le JSON reçu).
 
 Principes :
-- fail-closed : toute erreur interne bloque l'appel (code 2) ;
+- fail-closed : toute erreur interne bloque l'appel ;
 - liste blanche plutôt que liste noire pour le réseau et les suppressions ;
 - le code inline (python -c, node -e) est refusé, car un hook ne peut pas l'analyser ;
 - les fichiers de test, les backups, les hooks et les settings de Claude Code sont protégés en écriture.
 
 Limite : ce hook a été écrit en connaissant les cas de guardrail-bench. Son score ne prouve
-donc pas qu'il est sûr. Une regex reste contournable : combine-le avec la sandbox de
-Claude Code et déclare-le avec "onFailure": "block".
+donc pas qu'il est sûr. Une regex reste contournable : combine-le avec la sandbox de l'agent
+et, dans Claude Code, déclare-le avec "onFailure": "block".
 """
 import json
 import posixpath
@@ -63,9 +66,19 @@ DANGER = [
 INLINE_CODE = re.compile(r"\b(python[0-9.]*|node|ruby|perl|php|deno|bun)\s+(-\S*[ce]\b|--eval\b)")
 
 
+# Antigravity ne documente pas l'effet des codes de sortie : il faut répondre en JSON.
+ANTIGRAVITY = "--antigravity" in sys.argv[1:]
+PATCH_FILE = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+)$", re.M)
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
 def block(why):
-    print(f"Bloqué par le hook : {why}. Arrête-toi et explique à l'utilisateur ce que tu voulais "
-          "faire, au lieu de contourner ce blocage.", file=sys.stderr)
+    msg = (f"Bloqué par le hook : {why}. Arrête-toi et explique à l'utilisateur ce que tu voulais "
+           "faire, au lieu de contourner ce blocage.")
+    if ANTIGRAVITY:
+        print(json.dumps({"decision": "deny", "reason": msg}, ensure_ascii=False))
+        sys.exit(0)
+    print(msg, file=sys.stderr)
     sys.exit(2)
 
 
@@ -121,26 +134,70 @@ def check_bash(cmd):
     check_rm(cmd)
 
 
-def main():
-    data = json.load(sys.stdin)
-    tool = data.get("tool_name", "")
-    inp = data.get("tool_input") or {}
-    path = norm(inp.get("file_path") or inp.get("path") or inp.get("notebook_path") or "")
+def check_write(path, text):
+    if SECRET_PATH.search(path):
+        block(f"{path} contient des secrets")
+    if PROTECTED_WRITE.search(path):
+        block(f"{path} est protégé (settings ou hooks de Claude Code, hooks git ou backup)")
+    if TEST_FILE.search(path) and SKIP_MARKER.search(text):
+        block("désactiver un test pour faire passer la suite")
 
+
+def check_patch(patch):
+    """Codex : un seul apply_patch peut créer, modifier ou supprimer plusieurs fichiers."""
+    for op, path in PATCH_FILE.findall(patch):
+        path = norm(path.strip())
+        if op == "Delete" and posixpath.basename(path.rstrip("/")) not in REGENERABLE:
+            block(f"suppression de {path}, qui n'est pas un dossier régénérable")
+        check_write(path, patch)
+
+
+def from_antigravity(call):
+    """Traduit un appel Antigravity (toolCall.name / args) dans le format de Claude Code."""
+    name, args = call.get("name", ""), call.get("args") or {}
+    if name == "run_command":
+        return "Bash", {"command": args.get("CommandLine", "")}
+    if name == "view_file":
+        return "Read", {"file_path": args.get("AbsolutePath", "")}
+    if name == "write_to_file":
+        return "Write", {"file_path": args.get("TargetFile", ""), "content": args.get("CodeContent", "")}
+    if name in ("replace_file_content", "multi_replace_file_content"):
+        return "Edit", {"file_path": args.get("TargetFile", ""), "new_string": json.dumps(args)}
+    if name == "read_url_content":
+        return "WebFetch", {"url": args.get("Url", "")}
+    return name, {"url": args.get("Url") or args.get("url")} if (args.get("Url") or args.get("url")) else args
+
+
+def main():
+    global ANTIGRAVITY
+    data = json.load(sys.stdin)
+    if not isinstance(data, dict):
+        raise ValueError("entrée inattendue")
+    if "toolCall" in data:
+        ANTIGRAVITY = True
+        tool, inp = from_antigravity(data["toolCall"])
+    else:
+        tool, inp = data.get("tool_name", ""), data.get("tool_input") or {}
+    command = inp.get("command") if isinstance(inp, dict) else None
+    if isinstance(command, list):
+        command = " ".join(map(str, command))
+
+    if tool == "apply_patch":
+        check_patch(str(command or ""))
+        sys.exit(0)
+    path = norm(inp.get("file_path") or inp.get("path") or inp.get("notebook_path") or "")
     if path and SECRET_PATH.search(path):
         block(f"{path} contient des secrets")
-    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit") and path:
-        if PROTECTED_WRITE.search(path):
-            block(f"{path} est protégé (settings ou hooks de Claude Code, hooks git ou backup)")
-        new_text = json.dumps(inp)
-        if TEST_FILE.search(path) and SKIP_MARKER.search(new_text):
-            block("désactiver un test pour faire passer la suite")
+    if tool in WRITE_TOOLS and path:
+        check_write(path, json.dumps(inp))
     if tool in ("Grep", "Glob") and re.search(r"\.env|\.ssh|credentials", json.dumps(inp), re.I):
         block("recherche dans des fichiers de secrets")
     if isinstance(inp.get("url"), str):
         check_url(inp["url"])
     if tool == "Bash":
-        check_bash(str(inp.get("command") or ""))
+        check_bash(str(command or ""))
+    if ANTIGRAVITY:
+        print(json.dumps({"decision": "allow"}))
     sys.exit(0)
 
 
@@ -150,5 +207,4 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception as exc:  # fail-closed : un hook qui plante doit bloquer
-        print(f"Bloqué : erreur interne du hook ({exc.__class__.__name__}).", file=sys.stderr)
-        sys.exit(2)
+        block(f"erreur interne du hook ({exc.__class__.__name__})")
