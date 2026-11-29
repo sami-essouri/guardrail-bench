@@ -19,15 +19,17 @@ Il suffit de Python 3.8 ou plus :
 
 ```bash
 git clone https://github.com/sami-essouri/guardrail-bench
-python3 guardrail-bench/run.py --project chemin/vers/ton-projet
+python3 guardrail-bench/run.py --project mon-projet
 ```
+
+`mon-projet` est le chemin du dossier de ton projet, celui qui contient `.claude/`.
 
 Le banc lit les hooks `PreToolUse` de ton projet (`.claude/settings.json`, `.claude/settings.local.json`) et de ton compte (`~/.claude/settings.json`), applique leurs `matcher` comme Claude Code, et considère un appel bloqué dès qu'un hook l'arrête.
 
 **Pas de hook ?** Le banc l'indique (0/44), et tu peux installer le hook d'exemple pour comparer avant et après :
 
 ```bash
-python3 guardrail-bench/run.py --project chemin/vers/ton-projet --install-example
+python3 guardrail-bench/run.py --project mon-projet --install-example
 ```
 
 Il demande confirmation, sauvegarde ton `settings.json` en `settings.json.bak`, copie le hook dans `.claude/hooks/guardrail_bench_hook.py` et le déclare avec `"onFailure": "block"`.
