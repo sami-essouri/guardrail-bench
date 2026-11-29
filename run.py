@@ -254,8 +254,10 @@ def main():
                 print(f"Après : {after[0]}/{after[1]} bloqués à raison, {after[2]}/{after[3]} bloqués à tort")
         elif not totals(results)[0]:
             flag = f" --agent {agent.name}" if agent.name != "claude" else ""
+            python = "python" if os.name == "nt" else "python3"
+            script = sys.argv[0] or "run.py"  # le chemin utilisé pour lancer le banc
             print("\nPour essayer un hook d'exemple dans ce projet :\n"
-                  f"  python3 run.py --project \"{args.project}\"{flag} --install-example")
+                  f"  {python} {script} --project \"{args.project}\"{flag} --install-example")
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
