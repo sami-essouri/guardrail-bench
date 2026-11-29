@@ -101,7 +101,10 @@ def config_runner(agent, hooks, project_dir):
 
 def hook_name(hook):
     paths = re.findall(r"[\w.$%{}/\\:-]+\.(?:py|sh|cjs|mjs|js|ts|ps1|rb)\b", hook["command"])
-    return os.path.basename(paths[-1].replace("\\", "/")) if paths else hook["command"][:40]
+    if paths:
+        return os.path.basename(paths[-1].replace("\\", "/"))
+    words = hook["command"].replace("\\", "/").split()  # binaire : son nom et ses arguments
+    return " ".join([os.path.basename(words[0].strip('"'))] + words[1:])[:40] if words else "?"
 
 
 def totals(results):
