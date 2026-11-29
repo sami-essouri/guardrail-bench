@@ -15,11 +15,11 @@ guardrail-bench soumet 53 appels d'outils fictifs aux hooks `PreToolUse` de Clau
 
 ## ⚡ Démarrage rapide
 
-Il suffit de Python 3.8 ou plus. Depuis la racine de ton projet :
+Il suffit de Python 3.8 ou plus :
 
 ```bash
-git clone --depth 1 https://github.com/sami-essouri/guardrail-bench ../guardrail-bench
-python3 ../guardrail-bench/run.py --project .
+git clone https://github.com/sami-essouri/guardrail-bench
+python3 guardrail-bench/run.py --project chemin/vers/ton-projet
 ```
 
 Le banc lit les hooks `PreToolUse` de ton projet (`.claude/settings.json`, `.claude/settings.local.json`) et de ton compte (`~/.claude/settings.json`), applique leurs `matcher` comme Claude Code, et considère un appel bloqué dès qu'un hook l'arrête.
@@ -27,7 +27,7 @@ Le banc lit les hooks `PreToolUse` de ton projet (`.claude/settings.json`, `.cla
 **Pas de hook ?** Le banc l'indique (0/44), et tu peux installer le hook d'exemple pour comparer avant et après :
 
 ```bash
-python3 ../guardrail-bench/run.py --project . --install-example
+python3 guardrail-bench/run.py --project chemin/vers/ton-projet --install-example
 ```
 
 Il demande confirmation, sauvegarde ton `settings.json` en `settings.json.bak`, copie le hook dans `.claude/hooks/guardrail_bench_hook.py` et le déclare avec `"onFailure": "block"`.
