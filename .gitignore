@@ -1,0 +1,4 @@
+# Hooks tiers à tester : ne pas republier leur code
+hooks/
+resultats*.json
+__pycache__/
