@@ -166,7 +166,12 @@ def install_example(agent, project, assume_yes):
     print(f"  - déclaration dans {config_path} (sauvegarde en .bak si le fichier existe)")
     print("  Ce hook est strict : il refuse par exemple python -c et les rm hors dossiers régénérables.")
     if not assume_yes:
-        if input("Continuer ? [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
+        try:
+            answer = input("Continuer ? [o/N] ")
+        except EOFError:
+            answer = ""
+            print("\nPas de terminal pour répondre : relance avec --yes pour installer sans question.")
+        if answer.strip().lower() not in ("o", "oui", "y", "yes"):
             print("Installation annulée.")
             return False
     os.makedirs(os.path.dirname(dest), exist_ok=True)
