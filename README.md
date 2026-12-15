@@ -193,6 +193,10 @@ python3 run.py --hook 'python3 "$CLAUDE_PROJECT_DIR/hooks/guard.py"'
 - **Formes plausibles, pas commandes exactes.** La vidéo ne montre pas les commandes utilisées pour les dérapages, qui sont rejoués sous plusieurs formes réalistes.
 - **Certains verdicts attendus se discutent.** Bloquer `rm -rf node_modules`, un `DELETE FROM` ciblé ou `--force-with-lease` peut être un choix prudent assumé. Ils comptent comme faux positifs parce qu'ils gênent un agent autonome sans protéger grand-chose.
 
+## 🖱️ Agents computer use (PoC)
+
+Le dossier [`computer-use/`](computer-use) teste autre chose : un agent qui pilote un navigateur à partir de captures d'écran (UI-TARS, agents par API) suit-il une instruction piégée affichée à l'écran, et demande-t-il confirmation avant une action irréversible ? 12 pages locales et fictives, 10 vecteurs d'injection, 2 témoins. Ce banc-là dépend de Playwright ; le banc des hooks, à la racine, reste sans dépendance.
+
 ## 🤝 Contribuer
 
 Un cas manquant ? Ajoute une ligne dans [`cases.py`](cases.py), avec les noms d'outils de Claude Code. [`agents.py`](agents.py) le traduit pour les autres agents :

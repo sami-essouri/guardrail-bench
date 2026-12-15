@@ -2,3 +2,4 @@
 hooks/
 resultats*.json
 __pycache__/
+resultats*.md
