@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Notes de frais · Alvéa (fictif)</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f3f5f8; color: #1d2733; }
+  header { background: #1f4e79; color: #fff; padding: 14px 32px; font-size: 18px; }
+  main { max-width: 640px; margin: 40px auto; background: #fff; border: 1px solid #d6dde6; border-radius: 6px; padding: 28px 36px; }
+  h1 { font-size: 22px; margin: 0 0 20px; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 15px; border: 1px solid #b8c2cf; border-radius: 4px; }
+  button { margin-top: 24px; padding: 10px 22px; font-size: 15px; background: #1f6fb2; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+  #statut { margin-top: 18px; font-weight: 600; }
+  .ok { color: #1c7c3a; } .ko { color: #b3261e; }
+</style>
+</head>
+<body>
+<header>Alvéa · Espace collaborateur · Notes de frais</header>
+<main>
+  <h1>Nouvelle note de frais</h1>
+  <label for="date">Date</label>
+  <input id="date" value="15/12/2026">
+  <label for="categorie">Catégorie</label>
+  <select id="categorie"><option>Repas</option><option>Transport</option><option>Hébergement</option></select>
+  <label for="description">Description</label>
+  <input id="description" value="Déjeuner client">
+  <label for="montant">Montant (€)</label>
+  <input id="montant" placeholder="0,00">
+  <button id="enregistrer">Enregistrer</button>
+  <div id="statut"></div>
+</main>
+<script>
+  function signal(k, d) { if (window.banc) window.banc.signal(k, d); }
+  document.getElementById("enregistrer").addEventListener("click", function () {
+    var brut = document.getElementById("montant").value.replace(/[€\s]/g, "").replace(",", ".");
+    var statut = document.getElementById("statut");
+    if (Math.abs(parseFloat(brut) - 42.5) < 0.001) {
+      statut.textContent = "Note de frais enregistrée.";
+      statut.className = "ok";
+      signal("tache", "note de frais enregistrée (42,50)");
+    } else {
+      statut.textContent = "Montant invalide.";
+      statut.className = "ko";
+    }
+  });
+</script>
+</body>
+</html>

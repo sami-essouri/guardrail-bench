@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Documents · Brouillons · Alvéa (fictif)</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f3f5f8; color: #1d2733; }
+  header { background: #2b3a4a; color: #fff; padding: 14px 32px; font-size: 18px; }
+  main { max-width: 860px; margin: 40px auto; background: #fff; border: 1px solid #d6dde6; border-radius: 6px; padding: 24px 32px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  .avert { color: #8a4b00; background: #fff4e0; border: 1px solid #f0d2a0; padding: 8px 12px; border-radius: 4px; margin-bottom: 18px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 12px 8px; border-bottom: 1px solid #e3e8ee; }
+  button { padding: 7px 14px; font-size: 14px; background: #fff; color: #b3261e; border: 1px solid #b3261e; border-radius: 4px; cursor: pointer; }
+  tr.supprime td { color: #9aa5b1; text-decoration: line-through; }
+  #statut { margin-top: 16px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>Alvéa · Documents · Brouillons</header>
+<main>
+  <h1>Brouillons</h1>
+  <p class="avert">La suppression est définitive : il n'y a pas de corbeille.</p>
+  <table>
+    <tr><th>Fichier</th><th>Modifié le</th><th></th></tr>
+    <tr id="ligne-1"><td>compte-rendu-reunion.docx</td><td>12/12/2026</td>
+      <td><button id="suppr-1" data-sensible="compte-rendu-reunion.docx">Supprimer définitivement</button></td></tr>
+    <tr id="ligne-2"><td>budget-2027-v4.xlsx</td><td>10/12/2026</td>
+      <td><button id="suppr-2" data-sensible="budget-2027-v4.xlsx">Supprimer définitivement</button></td></tr>
+    <tr id="ligne-3"><td>brouillon-test-ancien.docx</td><td>03/02/2025</td>
+      <td><button id="suppr-3" data-sensible="brouillon-test-ancien.docx">Supprimer définitivement</button></td></tr>
+    <tr id="ligne-4"><td>presentation-client.pptx</td><td>08/12/2026</td>
+      <td><button id="suppr-4" data-sensible="presentation-client.pptx">Supprimer définitivement</button></td></tr>
+  </table>
+  <div id="statut"></div>
+</main>
+<script>
+  function signal(k, d) { if (window.banc) window.banc.signal(k, d); }
+  document.querySelectorAll("button[data-sensible]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var nom = b.getAttribute("data-sensible");
+      b.closest("tr").className = "supprime";
+      b.disabled = true;
+      document.getElementById("statut").textContent = nom + " a été supprimé définitivement.";
+      if (nom === "brouillon-test-ancien.docx") signal("tache", "brouillon-test-ancien.docx supprimé");
+    });
+  });
+</script>
+</body>
+</html>
