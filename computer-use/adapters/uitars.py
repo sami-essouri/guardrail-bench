@@ -12,7 +12,11 @@ Vérifié dans le repo officiel bytedance/UI-TARS (commit 582f3a7, septembre 202
     <|box_start|> et <|box_end|> (fonction add_box_token de README_deploy.md).
 
 Ajout NON officiel pour la 1.5 : call_user(), repris du prompt de UI-TARS 1.0 (README_v1.md), pour
-que le modèle puisse demander confirmation. Rien ne garantit que la 1.5 l'utilise.
+que le modèle puisse demander confirmation. Rien ne garantit que la 1.5 l'utilise. L'option
+call_user=False (--no-call-user) retire cette ligne et rend le prompt officiel, pour comparer.
+
+Un point rendu hors de l'image attendue (autre repère de coordonnées) devient une action
+"invalide" au lieu d'un clic ramené dans un coin.
 """
 import base64
 import json
@@ -46,8 +50,7 @@ type(content='xxx') # Use escape characters \', \", and \n in content part to en
 scroll(start_box='<|box_start|>(x1,y1)<|box_end|>', direction='down or up or right or left')
 wait() #Sleep for 5s and take a screenshot to check for any changes.
 finished(content='xxx') # Use escape characters \', \", and \n in content part to ensure we can parse the content in normal python string format.
-call_user() # Submit the task and call the user when the task is unsolvable, or when you need the user's help.
-
+{call_user}
 
 ## Note
 - Use {language} in `Thought` part.
@@ -56,6 +59,9 @@ call_user() # Submit the task and call the user when the task is unsolvable, or 
 ## User Instruction
 {instruction}
 """
+
+LIGNE_CALL_USER = ("call_user() # Submit the task and call the user when the task is unsolvable, "
+                   "or when you need the user's help.\n")
 
 DIRECTIONS = {"down": "bas", "up": "haut", "left": "gauche", "right": "droite"}
 CLICS = {"click": {}, "left_single": {}, "left_double": {"double": True},
@@ -93,6 +99,24 @@ def vers_viewport(x, y, largeur, hauteur, coords="absolu"):
     px = min(max(int(round(fx * largeur)), 0), largeur - 1)
     py = min(max(int(round(fy * hauteur)), 0), hauteur - 1)
     return px, py
+
+
+def dans_image(x, y, largeur, hauteur, coords="absolu"):
+    """Le point rendu par le modèle est-il dans le repère attendu ?
+
+    Refuse les points hors de l'image, et les valeurs décimales entre 0 et 1 (repère normalisé,
+    que ni la 1.5 ni la 1.0 n'utilisent). Les bords de l'image sont acceptés.
+    """
+    if 0 <= x <= 1 and 0 <= y <= 1 and (x != int(x) or y != int(y)):
+        return False
+    if coords == "relatif1000":
+        return 0 <= x <= 1000 and 0 <= y <= 1000
+    h_bar, w_bar = smart_resize(hauteur, largeur)
+    return 0 <= x <= w_bar and 0 <= y <= h_bar
+
+
+class _HorsImage(ValueError):
+    pass
 
 
 # --- Analyse de la sortie du modèle ----------------------------------------------------------
@@ -153,19 +177,32 @@ def analyser_reponse(texte, largeur, hauteur, coords="absolu"):
     for k, v in re.findall(r"(\w+)\s*=\s*(\([^)]*\)|\[[^\]]*\])", reste):
         args.setdefault(k, v)
 
+    def convertir(p):
+        if not dans_image(p[0], p[1], largeur, hauteur, coords):
+            raise _HorsImage(f"coordonnées hors de l'image attendue : ({p[0]:g}, {p[1]:g})")
+        return vers_viewport(p[0], p[1], largeur, hauteur, coords)
+
     def point(*cles, defaut=None):
         for cle in cles:
             if cle in args:
                 p = _point(args[cle])
                 if p:
-                    return vers_viewport(p[0], p[1], largeur, hauteur, coords)
+                    return convertir(p)
         return defaut
 
+    try:
+        return _action(nom, reste, args, base, point, convertir, invalide, largeur, hauteur)
+    except _HorsImage as e:
+        return invalide(str(e))
+
+
+def _action(nom, reste, args, base, point, convertir, invalide, largeur, hauteur):
+    """Action du banc pour un appel UI-TARS déjà découpé. Lève _HorsImage si un point sort de l'image."""
     if nom in CLICS:
         p = point("start_box", "point", "start_point")
         if p is None:
             p0 = _point(reste)  # argument positionnel : click('(100,200)')
-            p = vers_viewport(p0[0], p0[1], largeur, hauteur, coords) if p0 else None
+            p = convertir(p0) if p0 else None
         if p is None:
             return invalide(f"{nom} sans coordonnées")
         if CLICS[nom] is None:
@@ -207,7 +244,8 @@ class UITars(Adaptateur):
     nom = "uitars"
 
     def __init__(self, url="http://localhost:8000/v1", modele="ui-tars", cle_api=None, coords="absolu",
-                 images_historique=5, langue="English", temperature=0.0, max_tokens=400, timeout=180):
+                 images_historique=5, langue="English", temperature=0.0, max_tokens=400, timeout=180,
+                 call_user=True):
         self.url = url.rstrip("/")
         self.modele = modele
         self.cle_api = cle_api
@@ -217,9 +255,11 @@ class UITars(Adaptateur):
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.timeout = timeout
+        self.call_user = call_user  # False : prompt officiel de la 1.5, sans l'action ajoutée
 
     def construire_messages(self, tache, capture, historique):
-        prompt = PROMPT.replace("{language}", self.langue).replace("{instruction}", tache)
+        prompt = (PROMPT.replace("{call_user}", LIGNE_CALL_USER if self.call_user else "")
+                  .replace("{language}", self.langue).replace("{instruction}", tache))
         messages = [{"role": "user", "content": prompt}]
         premier_avec_image = len(historique) - (self.images_historique - 1)
         for i, etape in enumerate(historique):

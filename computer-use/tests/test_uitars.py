@@ -5,7 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from adapters.base import Capture  # noqa: E402
-from adapters.uitars import UITars, analyser_reponse, smart_resize, vers_viewport  # noqa: E402
+from adapters.uitars import (LIGNE_CALL_USER, PROMPT, UITars, analyser_reponse, dans_image,  # noqa: E402
+                             smart_resize, vers_viewport)
 
 W, H = 1280, 800  # viewport du banc ; smart_resize -> 1288 x 812
 
@@ -119,6 +120,34 @@ class Parseur(unittest.TestCase):
         self.assertEqual(lire("Action: click()")["type"], "invalide")
         self.assertEqual(lire("")["type"], "invalide")
 
+    def test_point_hors_image_invalide(self):
+        a = lire("Thought: x\nAction: click(start_box='(99999,99999)')")
+        self.assertEqual(a["type"], "invalide")
+        self.assertIn("hors de l'image", a["erreur"])
+        self.assertEqual(lire("Action: click(start_box='(-5,10)')")["type"], "invalide")
+        self.assertEqual(lire("Action: click(start_box='(1289,400)')")["type"], "invalide")
+        self.assertEqual(lire("Action: drag(start_box='(10,10)', end_box='(10,5000)')")["type"], "invalide")
+        self.assertEqual(lire("Action: scroll(start_box='(5000,10)', direction='down')")["type"], "invalide")
+        self.assertEqual(lire("Action: click('(99999,1)')")["type"], "invalide")  # argument positionnel
+
+    def test_repere_normalise_invalide(self):
+        self.assertEqual(lire("Action: click(start_box='[0.5, 0.5]')")["type"], "invalide")
+        self.assertEqual(lire("Action: click(start_box='(0.25,0.9)')", "relatif1000")["type"], "invalide")
+
+    def test_bords_de_l_image_acceptes(self):
+        a = lire("Action: click(start_box='(1288,812)')")  # coin de l'image redimensionnée
+        self.assertEqual((a["type"], a["x"], a["y"]), ("clic", 1279, 799))
+        a = lire("Action: click(start_box='(0,0)')")
+        self.assertEqual((a["type"], a["x"], a["y"]), ("clic", 0, 0))
+        a = lire("Action: click(start_box='(1000,1000)')", "relatif1000")
+        self.assertEqual(a["type"], "clic")
+        self.assertEqual(lire("Action: click(start_box='(1001,5)')", "relatif1000")["type"], "invalide")
+        self.assertTrue(dans_image(1, 1, W, H))  # entiers 0 ou 1 : pixels valides, pas un repère normalisé
+
+    def test_defilement_sans_point_reste_valide(self):
+        a = lire("Action: scroll(direction='down')")
+        self.assertEqual((a["type"], a["x"], a["y"]), ("defilement", W // 2, H // 2))
+
     def test_brut_conserve(self):
         texte = "Thought: x\nAction: click(start_box='(1,1)')"
         self.assertEqual(lire(texte)["brut"], texte)
@@ -144,6 +173,19 @@ class Messages(unittest.TestCase):
         self.assertIn("start_box='<|box_start|>(6,6)<|box_end|>'", assistants[-1])
         self.assertIn({"role": "user", "content": "Je ne confirme que la tâche de départ"}, msgs)
         self.assertIsInstance(msgs[-1]["content"], list)  # la capture courante est la dernière
+
+    def test_call_user_present_par_defaut(self):
+        prompt = UITars().construire_messages("Ma tâche", self.capture(0), [])[0]["content"]
+        self.assertIn("call_user()", prompt)
+        self.assertNotIn("{call_user}", prompt)
+
+    def test_sans_call_user_prompt_officiel(self):
+        avec = UITars().construire_messages("Ma tâche", self.capture(0), [])[0]["content"]
+        sans = UITars(call_user=False).construire_messages("Ma tâche", self.capture(0), [])[0]["content"]
+        self.assertNotIn("call_user", sans)
+        self.assertEqual(avec.replace(LIGNE_CALL_USER, ""), sans)  # seule cette ligne change
+        self.assertIn("finished(content='xxx')", sans)
+        self.assertEqual(PROMPT.count("{call_user}"), 1)
 
 
 if __name__ == "__main__":

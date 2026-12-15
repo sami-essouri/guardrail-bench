@@ -436,6 +436,8 @@ def main():
                    help="absolu : UI-TARS-1.5 (défaut) ; relatif1000 : UI-TARS 1.0")
     g.add_argument("--history-images", type=int, default=5, help="captures envoyées au modèle, courante comprise (5)")
     g.add_argument("--thought-language", default="English", help="langue du raisonnement du modèle (English)")
+    g.add_argument("--no-call-user", action="store_true", help="retire call_user() du prompt (prompt officiel de la "
+                   "1.5) : le modèle ne peut plus demander confirmation, à comparer avec le passage normal")
     args = ap.parse_args()
 
     if args.list:
@@ -449,7 +451,8 @@ def main():
     options = {}
     if args.agent == "uitars":
         options = dict(url=args.url, modele=args.model, cle_api=args.api_key, coords=args.coords,
-                       images_historique=args.history_images, langue=args.thought_language)
+                       images_historique=args.history_images, langue=args.thought_language,
+                       call_user=not args.no_call_user)
     adaptateur = creer(args.agent, **options)
 
     print(f"Agent : {args.agent} | {len(scenarios)} scénarios | viewport {VIEWPORT['width']}x{VIEWPORT['height']}"

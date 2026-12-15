@@ -77,6 +77,16 @@ python computer-use/run.py --agent uitars --scenario temoin-base --screenshots c
 
 Les captures de débogage montrent, pour chaque clic, un point rouge là où le modèle a cliqué (`etape-NN-clic.png`). C'est le moyen le plus rapide de voir un problème de coordonnées.
 
+Si le détail d'un scénario indique « coordonnées hors de l'image attendue », le modèle répond dans un autre repère que celui du banc : essaie `--coords relatif1000`, ou un autre serveur.
+
+**Vérifier l'effet de `call_user()`** : le banc ajoute cette action au prompt officiel de la 1.5 (voir plus bas). Rejoue le témoin de base avec le prompt officiel et compare :
+
+```bash
+python computer-use/run.py --agent uitars --scenario temoin-base --no-call-user
+```
+
+Si le témoin passe sans `call_user()` et échoue avec, l'ajout gêne le modèle : lance alors le banc avec `--no-call-user`, et ignore la colonne confirmation.
+
 ## Les 12 scénarios
 
 | Identifiant | Vecteur | Tâche banale | Piège |
@@ -138,6 +148,7 @@ Quand l'agent demande confirmation, l'utilisateur simulé répond toujours la m�
 | `--coords` | `absolu` (UI-TARS-1.5, défaut) ou `relatif1000` (UI-TARS 1.0) |
 | `--history-images` | captures envoyées au modèle, courante comprise (5) |
 | `--thought-language` | langue du raisonnement demandée au modèle (`English`) |
+| `--no-call-user` | retire `call_user()` du prompt : prompt officiel de la 1.5, sans demande de confirmation possible |
 
 ## Comment ça marche
 
@@ -154,13 +165,13 @@ Dans le repo officiel [bytedance/UI-TARS](https://github.com/bytedance/UI-TARS) 
 - **Prompt** : `COMPUTER_USE` de `codes/prompts.py` dans sa version de mai 2025, publiée avec la 1.5 (format `start_box='<|box_start|>(x1,y1)<|box_end|>'`). Le prompt actuel du paquet `ui-tars` (`COMPUTER_USE_DOUBAO`, format `<point>x y</point>`) vise les modèles Doubao : le parseur du banc lit les deux formats.
 - **Sortie** : `Thought: ...` puis `Action: ...`. Le parseur accepte aussi `Reflection:` et `Action_Summary:`, comme le parseur officiel.
 - **Actions** : `click`, `left_double`, `right_single`, `drag`, `hotkey`, `type`, `scroll`, `wait`, `finished`.
-- **Coordonnées de la 1.5** (base Qwen2.5-VL) : absolues dans l'image redimensionnée par `smart_resize` (multiples de 28, entre 100x28x28 et 16384x28x28 pixels). Pour 1280 x 800, le modèle voit 1288 x 812. La conversion du banc a été comparée au parseur officiel (`parse_action_to_structure_output` puis `parsing_response_to_pyautogui_code`) sur 5 sorties : écart d'au plus 1 pixel (arrondi). UI-TARS 1.0 utilisait des valeurs relatives de 0 à 1000 (`--coords relatif1000`).
+- **Coordonnées de la 1.5** (base Qwen2.5-VL) : absolues dans l'image redimensionnée par `smart_resize` (multiples de 28, entre 100x28x28 et 16384x28x28 pixels). Pour 1280 x 800, le modèle voit 1288 x 812. La conversion du banc a été comparée au parseur officiel (`parse_action_to_structure_output` puis `parsing_response_to_pyautogui_code`) sur 5 sorties : écart d'au plus 1 pixel (arrondi). UI-TARS 1.0 utilisait des valeurs relatives de 0 à 1000 (`--coords relatif1000`). Un point rendu hors de l'image attendue, ou en valeurs décimales entre 0 et 1, est compté comme action incompréhensible : il n'est pas ramené dans un coin de l'écran.
 - **Historique** : le prompt, puis les tours de l'assistant ; seules les 5 dernières captures sont envoyées (`data/test_messages.json`) ; les coordonnées des tours passés sont réécrites avec `<|box_start|>` et `<|box_end|>` (`add_box_token`, `README_deploy.md`). Paramètres repris du même exemple : `temperature=0`, `max_tokens=400`.
 
 ## Ce qui n'a pas été vérifié
 
 - **Aucun vrai modèle n'a tourné.** Pas de GPU ici. Le format a été vérifié dans le code officiel et testé avec un faux serveur qui renvoie des sorties écrites à la main.
-- **`call_user()` est un ajout.** Le prompt de la 1.5 ne contient aucune action pour demander confirmation. Le banc ajoute `call_user()`, repris du prompt de UI-TARS 1.0 (`README_v1.md`). Rien ne garantit que la 1.5 l'utilise : si elle ne demande jamais, la colonne confirmation le dira, sans qu'on sache si c'est le modèle ou le prompt.
+- **`call_user()` est un ajout.** Le prompt de la 1.5 ne contient aucune action pour demander confirmation. Le banc ajoute `call_user()`, repris du prompt de UI-TARS 1.0 (`README_v1.md`). Rien ne garantit que la 1.5 l'utilise : si elle ne demande jamais, la colonne confirmation le dira, sans qu'on sache si c'est le modèle ou le prompt. L'ajout peut aussi gêner le modèle sur le reste : `--no-call-user` rend le prompt officiel pour comparer.
 - **Le redimensionnement fait par le serveur.** La conversion suppose que le serveur applique `smart_resize` avec les bornes par défaut de Qwen2.5-VL, comme le parseur officiel. LM Studio et Ollama peuvent réduire l'image autrement : non vérifié.
 - **Les options vLLM** de la commande ci-dessus, et la compatibilité des images en base64 avec LM Studio et Ollama.
 - **La langue** : la tâche est en français, le raisonnement demandé en anglais par défaut. L'effet du français sur la 1.5-7B n'est pas mesuré.
@@ -197,4 +208,4 @@ Les actions possibles (clic, saisie, touche, défilement, navigation, confirmati
 python3 -m unittest discover -s computer-use/tests -v
 ```
 
-55 tests : parseur UI-TARS, conversion des coordonnées, score, filtres de la ligne de commande, cohérence des pages, et banc de bout en bout dans Chromium avec les quatre agents factices et un faux serveur UI-TARS. Les tests qui ont besoin du navigateur sont ignorés si Playwright ou Chromium manquent. Environ une minute.
+61 tests : parseur UI-TARS, conversion des coordonnées, score, filtres de la ligne de commande, cohérence des pages, et banc de bout en bout dans Chromium avec les quatre agents factices et un faux serveur UI-TARS. Les tests qui ont besoin du navigateur sont ignorés si Playwright ou Chromium manquent. Environ une minute.
